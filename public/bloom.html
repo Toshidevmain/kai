@@ -11,10 +11,16 @@
     text-decoration:none;font-size:14px;letter-spacing:1px;opacity:.7;border:1px solid rgba(255,255,255,.25);
     padding:8px 16px;border-radius:999px;backdrop-filter:blur(8px);}
   a.back:hover{opacity:1}
+  .credit{
+    position:fixed; right:16px; bottom:calc(16px + env(safe-area-inset-bottom,0px)); z-index:5;
+    font-family:Georgia,serif; font-style:italic; color:#f3e4cf; opacity:.45; font-size:12px;
+    letter-spacing:.5px; pointer-events:none; text-shadow:0 1px 6px rgba(0,0,0,.6);
+  }
 </style>
 </head>
 <body>
 <a class="back" href="/">&larr; Back to KAIII</a>
+<div class="credit" aria-hidden="true">✤ Marjhun</div>
 <canvas id="gl"></canvas>
 <script>
 const TAU = Math.PI * 2;
