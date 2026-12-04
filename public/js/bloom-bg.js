@@ -10,6 +10,7 @@ const cv = document.getElementById('gl');
 const gl = cv.getContext('webgl', { antialias: true, alpha: false, preserveDrawingBuffer: true });
 
 let _s = 20261110;
+function seedRng(v = 20261110) { _s = v >>> 0; }
 function rand() { _s = (_s * 1664525 + 1013904223) >>> 0; return _s / 4294967296; }
 const rnd = (a, b) => a + rand() * (b - a);
 const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
@@ -19,7 +20,7 @@ const norm = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / 
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const LIGHT = norm([-0.35, 0.55, 0.78]);
 
-const PTS = [], HAIR = [], CONN = [], SPARK = [];
+const PTS = [], HAIR = [], FIL = [], CONN = [], SPARK = [];
 const surfSamples = [];
 function put(arr, p, c, v, seed, flag) { arr.push(p[0], p[1], p[2], c[0], c[1], c[2], v[0], v[1], v[2], seed, flag); }
 
@@ -344,7 +345,6 @@ function buildScene() {
 
   addTulips();
   addDaisies();
-  addSparks(1100 * Q | 0);
 
   const bins = new Map(), bh = 0.022;
   surfSamples.forEach((p, i) => { const k = Math.floor(p[1] / bh); if (!bins.has(k)) bins.set(k, []); bins.get(k).push(i); });
@@ -361,11 +361,10 @@ function buildScene() {
     made++;
   }
 }
-buildScene();
 
 const VS = `
 attribute vec3 aPos, aCol, aVec; attribute vec2 aSF;
-uniform mat3 uR; uniform vec3 uC; uniform float uT, uF, uAsp, uPs, uAlpha, uBias, uHair, uSpark;
+uniform mat3 uR; uniform vec3 uC; uniform float uT, uF, uAsp, uPs, uAlpha, uBias, uHair, uSpark, uBloom, uDir, uCamW;
 varying vec4 vC;
 vec3 flow(vec3 p, float t){
   return vec3(
@@ -377,18 +376,33 @@ void main(){
   float s = aSF.x, tip = aSF.y;
   vec3 p = aPos;
   if (uSpark > 0.5) p.y = mod(p.y + 2.6 + uT * 0.07 * (0.4 + s), 5.2) - 2.6;
+  float unfurl = 1.0, fade = 1.0;
+  if (uSpark < 0.5) {   // staggered unfurl: stems rise first, petals and filaments spiral open
+    float radial = length(p.xz), heightNorm = clamp((p.y + 2.65) / 4.2, 0.0, 1.0);
+    float stagger = clamp(heightNorm * 0.34 + radial * 0.20 + s * 0.16, 0.0, 0.68);
+    float b = clamp((uBloom - stagger) / max(0.001, 1.0 - stagger), 0.0, 1.0);
+    float inv = 1.0 - b;
+    unfurl = 1.0 - inv * inv * inv * (1.0 - 0.38 * sin(b * 3.14159265));
+    fade = smoothstep(0.0, 0.35, b);
+    vec3 anchor = vec3(0.0, -2.55, -0.20), rel = p - anchor;
+    float tw0 = (1.0 - unfurl) * 1.35 * uDir, ct = cos(tw0), st = sin(tw0);
+    rel.xz = mat2(ct, -st, st, ct) * rel.xz;
+    rel.xz *= mix(0.06, 1.0, unfurl);
+    rel.y *= mix(0.14, 1.0, smoothstep(0.0, 0.85, unfurl));
+    p = anchor + rel;
+  }
   p += 0.045 * flow(p, uT);
   p += 0.012 * flow(p*3.7 + 4.0, uT*1.9);
   p += 0.0035 * vec3(sin(uT*2.3 + s*90.0), cos(uT*2.9 + s*70.0), sin(uT*1.7 + s*50.0));
   vec3 hv = aVec * uHair * (0.7 + 0.5*sin(uT*1.4 + s*40.0));
   hv += length(aVec) * 0.4 * vec3(sin(uT*2.1 + s*61.0), cos(uT*1.7 + s*47.0), sin(uT*1.3 + s*29.0));
-  p += tip * hv;
+  p += tip * hv * unfurl;
   vec3 q = uR * (p - uC);
-  float w = 6.0 - q.z;
+  float w = uCamW - q.z;
   gl_Position = vec4(q.x*uF/uAsp, q.y*uF, (-q.z*0.15 - uBias)*w, w);
-  gl_PointSize = uPs * 6.0 / w;
+  gl_PointSize = uPs * (0.35 + 0.65 * unfurl) * uCamW / w;
   float tw = uSpark > 0.5 ? 0.15 + 0.85 * pow(0.5 + 0.5 * sin(uT * 1.7 + s * 60.0), 2.0) : 0.9 + 0.1 * sin(uT * 1.3 + s * 80.0);
-  vC = vec4(aCol, uAlpha * tw * (1.0 - 0.45*tip));
+  vC = vec4(aCol * (0.45 + 0.55 * fade), uAlpha * tw * fade * (1.0 - 0.45*tip));
 }`;
 const FS = `precision mediump float; varying vec4 vC; uniform float uRound;
 void main(){
@@ -404,10 +418,49 @@ const prog = gl.createProgram();
 gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
 gl.linkProgram(prog); gl.useProgram(prog);
 const loc = {}; for (const n of ['aPos', 'aCol', 'aVec', 'aSF']) loc[n] = gl.getAttribLocation(prog, n);
-const U = {}; for (const n of ['uR', 'uC', 'uRound', 'uT', 'uF', 'uAsp', 'uPs', 'uAlpha', 'uBias', 'uHair', 'uSpark']) U[n] = gl.getUniformLocation(prog, n);
+const U = {}; for (const n of ['uR', 'uC', 'uRound', 'uT', 'uF', 'uAsp', 'uPs', 'uAlpha', 'uBias', 'uHair', 'uSpark', 'uBloom', 'uDir', 'uCamW']) U[n] = gl.getUniformLocation(prog, n);
 
-function buf(arr) { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW); return { b, n: arr.length / 11 }; }
-const B = { pts: buf(PTS), hair: buf(HAIR), conn: buf(CONN), spark: buf(SPARK) };
+function up(o, arr) { gl.bindBuffer(gl.ARRAY_BUFFER, o.b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW); o.n = arr.length / 11; }
+const B = { pts: { b: gl.createBuffer(), n: 0 }, hair: { b: gl.createBuffer(), n: 0 }, fil: { b: gl.createBuffer(), n: 0 }, conn: { b: gl.createBuffer(), n: 0 }, spark: { b: gl.createBuffer(), n: 0 } };
+
+// ---------- scene registry ----------
+// 'main' (Lilies · Daisies · Tulips) is the signature bouquet; the rest come from bloom-species.js (FULL page only).
+const SCENES = {
+  main:      { label: 'Lilies \u00b7 Daisies \u00b7 Tulips', camW: 6.0, camY: 0.22, spanY: 2.0,  spanX: 1.8,  build: buildScene },
+  lily:      { label: 'Lily',            camW: 6.2, camY: 0.24, spanY: 2.15, spanX: 1.95 },
+  rose:      { label: 'Garden Rose',     camW: 7.2, camY: 0.26, spanY: 2.65, spanX: 2.45 },
+  spider:    { label: 'Red Spider Lily', camW: 7.6, camY: 0.28, spanY: 2.85, spanX: 2.65 },
+  sunflower: { label: 'Sunflower',       camW: 7.4, camY: 0.26, spanY: 2.75, spanX: 2.55 },
+  lavender:  { label: 'Lavender',        camW: 7.4, camY: 0.26, spanY: 2.75, spanX: 2.45 },
+  hydrangea: { label: 'Hydrangea',       camW: 7.2, camY: 0.26, spanY: 2.65, spanX: 2.45 },
+  bouquet:   { label: 'Mixed Bouquet',   camW: 7.8, camY: 0.28, spanY: 2.95, spanX: 2.75 },
+};
+const SCENE_KEYS = Object.keys(SCENES);
+let curKey = 'main';
+function applySceneGeometry(key) {
+  if (!SCENES[key]) return false;
+  if (!SCENES[key].build) {
+    const SP = window.BloomSpecies && window.BloomSpecies({ TAU, put, frame, rand, rnd, clamp, smooth, mix3, norm, cross, LIGHT, PTS, HAIR, FIL, CONN, surfSamples, thin: LOW ? 0.7 : 1 });
+    if (!SP) return false;
+    for (const k in SP) SCENES[k].build = SP[k];
+  }
+  curKey = key;
+  seedRng(); [PTS, HAIR, FIL, CONN, SPARK, surfSamples].forEach(a => { a.length = 0; });
+  SCENES[key].build();
+  addSparks(1100 * Q | 0);
+  up(B.pts, PTS); up(B.hair, HAIR); up(B.fil, FIL); up(B.conn, CONN); up(B.spark, SPARK);
+  document.dispatchEvent(new CustomEvent('bloom:scene', { detail: { key, label: SCENES[key].label } }));
+  return true;
+}
+applySceneGeometry('main');
+
+// bloom transition: closing -> swap geometry -> opening -> idle (FULL page unfurls on load)
+const bloom = { phase: FULL ? 'opening' : 'idle', progress: FULL ? 0 : 1, pending: null, dir: 1 };
+function selectScene(key) {
+  if (!SCENES[key] || (key === curKey && !bloom.pending)) return;
+  bloom.dir = SCENE_KEYS.indexOf(key) >= SCENE_KEYS.indexOf(curKey) ? 1 : -1;
+  bloom.pending = key; bloom.phase = 'closing'; view.tz = 1;
+}
 function bind(o) {
   gl.bindBuffer(gl.ARRAY_BUFFER, o.b); const S = 44;
   gl.enableVertexAttribArray(loc.aPos); gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, S, 0);
@@ -461,13 +514,25 @@ if (FULL) {
     else if (e.key === '+' || e.key === '=') view.tz = clampZ(view.tz * 1.12);
     else if (e.key === '-') view.tz = clampZ(view.tz / 1.12);
     else if (e.key === '0' || e.key === 'Home') resetView();
+    else if (e.key >= '1' && e.key <= '8') selectScene(SCENE_KEYS[+e.key - 1]);
+    else if (e.key === 'PageDown' || e.key === ']') selectScene(SCENE_KEYS[(SCENE_KEYS.indexOf(bloom.pending || curKey) + 1) % SCENE_KEYS.length]);
+    else if (e.key === 'PageUp' || e.key === '[') selectScene(SCENE_KEYS[(SCENE_KEYS.indexOf(bloom.pending || curKey) + SCENE_KEYS.length - 1) % SCENE_KEYS.length]);
   });
-  window.bloomView = { reset: resetView, toggleSpin() { view.spin = !view.spin; return view.spin; }, get spin() { return view.spin; } };
+  window.bloomView = { select: selectScene, keys: SCENE_KEYS, scenes: SCENES, get current() { return curKey; }, reset: resetView, toggleSpin() { view.spin = !view.spin; return view.spin; }, get spin() { return view.spin; } };
 }
 addEventListener('keydown', e => { if (e.key === ' ') { paused = !paused; e.preventDefault(); } });
 
 function frameLoop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; if (!paused) t += dt;
+  const bdt = Math.min(0.25, (now - (frameLoop.prev || now)) / 1000); frameLoop.prev = now;   // real-time clock so the unfurl finishes even at low fps
+  if (bloom.phase === 'closing') {
+    bloom.progress = Math.max(0, bloom.progress - bdt / 0.42);
+    if (bloom.progress <= 0) { if (bloom.pending) { applySceneGeometry(bloom.pending); bloom.pending = null; } bloom.phase = 'opening'; }
+  } else if (bloom.phase === 'opening') {
+    bloom.progress = Math.min(1, bloom.progress + bdt / 1.15);
+    if (bloom.progress >= 1) bloom.phase = 'idle';
+  }
+  const meta = SCENES[curKey];
   let ay, ax;
   if (FULL) {
     if (!view.drag) {
@@ -493,9 +558,10 @@ function frameLoop(now) {
   gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
   gl.uniformMatrix3fv(U.uR, false, R);
-  gl.uniform3f(U.uC, 0, -0.22, 0);
+  gl.uniform3f(U.uC, 0, -meta.camY, 0);
+  gl.uniform1f(U.uCamW, meta.camW); gl.uniform1f(U.uBloom, bloom.progress); gl.uniform1f(U.uDir, bloom.dir);
   gl.uniform1f(U.uT, t); gl.uniform1f(U.uAsp, asp);
-  gl.uniform1f(U.uF, Math.min(6 / 2.0, 6 * asp / 1.8) * (FULL ? view.zoom : 1));
+  gl.uniform1f(U.uF, Math.min(meta.camW / meta.spanY, meta.camW * asp / meta.spanX) * (FULL ? view.zoom : 1));
   gl.uniform1f(U.uPs, Math.max(1.6, Math.min(cv.height, cv.width * 1.2) / 900 * (FULL ? 2.3 : 2.5)));
   gl.uniform1f(U.uHair, 1.0 + 0.45 * Math.sin(t * 0.55));
 
@@ -509,6 +575,7 @@ function frameLoop(now) {
   const facing = FULL ? smooth(0.6, 0.97, cx * cy) : 1;
   gl.uniform1f(U.uAlpha, 0.2 * facing);
   bind(B.conn); gl.drawArrays(gl.LINES, 0, B.conn.n);
+  if (B.fil.n > 0) { gl.uniform1f(U.uAlpha, 0.88); gl.uniform1f(U.uBias, 0.002); bind(B.fil); gl.drawArrays(gl.LINES, 0, B.fil.n); }
   gl.uniform1f(U.uAlpha, 0.7); gl.uniform1f(U.uBias, 0.004);
   bind(B.hair); gl.drawArrays(gl.LINES, 0, B.hair.n);
   gl.uniform1f(U.uSpark, 1.0); gl.uniform1f(U.uAlpha, 0.9); gl.uniform1f(U.uBias, 0); gl.uniform1f(U.uRound, 2);
