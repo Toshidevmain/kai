@@ -16,7 +16,18 @@
     font-family:Georgia,serif; font-style:italic; color:#f3e4cf; opacity:.45; font-size:12px;
     letter-spacing:.5px; pointer-events:none; text-shadow:0 1px 6px rgba(0,0,0,.6);
   }
-  .ctl{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:5;display:flex;gap:10px;align-items:center}
+  .dock{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:5;display:flex;flex-direction:column;align-items:center;gap:10px;max-width:calc(100vw - 20px)}
+  .ctl{display:flex;gap:10px;align-items:center;justify-content:center}
+  #picker{display:flex;gap:4px;padding:6px 8px;max-width:100%;overflow-x:auto;scrollbar-width:none;background:rgba(20,5,8,.55);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.2);border-radius:999px;box-shadow:0 10px 30px rgba(0,0,0,.55)}
+  #picker::-webkit-scrollbar{display:none}
+  #picker button{font:italic 13.5px Georgia,serif;letter-spacing:.4px;color:rgba(243,228,207,.75);background:transparent;border:1px solid transparent;padding:6px 13px;border-radius:999px;cursor:pointer;white-space:nowrap;transition:all .22s ease}
+  #picker button:hover{color:#fff;background:rgba(255,255,255,.08)}
+  #picker button.active{color:#fff;background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.3)}
+  #picker button.signature{border-color:rgba(202,161,90,.55)}
+  #picker button.signature.active{border-color:rgba(202,161,90,.95);box-shadow:0 0 14px rgba(202,161,90,.25)}
+  #picker .sep{width:1px;background:rgba(255,255,255,.18);margin:4px 4px;flex:none}
+  #badge{position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:5;font:italic 13px Georgia,serif;letter-spacing:.18em;text-transform:uppercase;color:rgba(243,228,207,.6);pointer-events:none;white-space:nowrap;transition:opacity .28s ease}
+  @media (max-width:640px){#badge{top:64px;font-size:11px}}
   .ctl button{font:italic 14px Georgia,serif;letter-spacing:.5px;color:#f3e4cf;background:rgba(20,5,8,.45);border:1px solid rgba(255,255,255,.25);
     padding:8px 16px;border-radius:999px;backdrop-filter:blur(8px);cursor:pointer;opacity:.8}
   .ctl button:hover{opacity:1}
@@ -27,18 +38,37 @@
 </head>
 <body>
 <a class="back" href="/">&larr; Back to KAIII</a>
-<div class="credit" aria-hidden="true"> •Marjhun</div>
-<canvas id="gl" aria-label="Drag to rotate in any direction."></canvas>
+<div class="credit" aria-hidden="true">✤ Marjhun</div>
+<canvas id="gl" aria-label="Interactive 3D bouquet of lilies, tulips and daisies. Drag to rotate in any direction."></canvas>
+<div id="badge">Lilies · Daisies · Tulips</div>
+<div class="dock">
+  <nav id="picker" aria-label="Choose a flower">
+    <button type="button" class="signature active" data-flower="main">✦ Lilies · Daisies · Tulips</button>
+    <span class="sep"></span>
+    <button type="button" data-flower="lily">Lily</button>
+    <button type="button" data-flower="rose">Rose</button>
+    <button type="button" data-flower="spider">Spider Lily</button>
+    <button type="button" data-flower="sunflower">Sunflower</button>
+    <button type="button" data-flower="lavender">Lavender</button>
+    <button type="button" data-flower="hydrangea">Hydrangea</button>
+    <button type="button" data-flower="bouquet">Mixed Bouquet</button>
+  </nav>
 <div class="ctl">
   <span id="hint">Drag to turn it any way — 360° · scroll or pinch to zoom</span>
   <button id="spin" type="button" aria-pressed="true">Auto-spin: on</button>
   <button id="reset" type="button">Reset view</button>
 </div>
+</div>
 <script>window.BLOOM_FULL = true;</script>
+<script src="/js/bloom-species.js"></script>
 <script src="/js/bloom-bg.js"></script>
 <script>
 (function(){
   var hint=document.getElementById("hint"), spin=document.getElementById("spin"), rst=document.getElementById("reset");
+  var picker=document.getElementById("picker"), badge=document.getElementById("badge");
+  function setActive(key){ [].forEach.call(picker.querySelectorAll("button"), function(b){ var on=b.dataset.flower===key; b.classList.toggle("active", on); if(on && b.scrollIntoView) b.scrollIntoView({behavior:"smooth",inline:"center",block:"nearest"}); }); }
+  picker.addEventListener("click", function(e){ var b=e.target.closest("button[data-flower]"); if(!b||!window.bloomView) return; setActive(b.dataset.flower); window.bloomView.select(b.dataset.flower); });
+  document.addEventListener("bloom:scene", function(e){ setActive(e.detail.key); badge.style.opacity=0; setTimeout(function(){ badge.textContent=e.detail.label; badge.style.opacity=1; }, 140); });
   document.addEventListener("bloom:interact", function(){ hint.classList.add("gone"); });
   setTimeout(function(){ hint.classList.add("gone"); }, 9000);
   rst.addEventListener("click", function(){ window.bloomView && window.bloomView.reset(); });
