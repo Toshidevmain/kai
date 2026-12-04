@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>KAIII — A Love Letter in Every Chapter</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+<canvas id="gl"></canvas>
+<div class="bg-tint"></div>
+
+<nav class="topnav">
+  <button class="brand" onclick="location.hash='#home'">KAIII</button>
+  <div class="nav-actions">
+    <button class="nav-link" onclick="location.hash='#toc'">Chapters</button>
+    <button class="theme-toggle" id="themeBtn" aria-label="Toggle theme">◐</button>
+  </div>
+</nav>
+<div class="progress-wrap"><div class="progress-bar" id="progressBar"></div></div>
+
+<main>
+
+<section id="view-home">
+  <div class="hero">
+    <div class="hero-eyebrow">A Digital Novel by Kaiii</div>
+    <h1>KAIII</h1>
+    <div class="script">A Love Letter in Every Chapter</div>
+    <button class="enter-btn" onclick="location.hash='#toc'">Enter the Story</button>
+    <a href="/bloom.html" style="display:inline-block;margin-top:16px;color:#e7c9a8;font-family:'Cormorant Garamond',serif;font-style:italic;font-size:1rem;text-decoration:underline;opacity:.85;">View the Bloom Full-Screen &rarr;</a>
+  </div>
+
+  <div class="section about glass">
+    <h2>About the Writer</h2>
+    <p>Kaiii writes stories the way old film reels hold onto light — softly, imperfectly, and long after the moment has passed. Her words live in sunsets and half-finished cupcakes, in letters never sent and songs hummed without knowing why. <em>Parallel Love</em> is her latest story: a quiet, bittersweet tale of memory, longing, and two hearts that keep missing each other across time.</p>
+  </div>
+
+  <div class="section featured">
+    <h2 style="color:var(--cream); text-align:center; margin-bottom:0;">Featured Story</h2>
+    <div class="fcard" style="margin-top:24px;">
+      <div class="cover">
+        <div class="cover-title">Parallel Love</div>
+        <div class="cover-sub">a novel in twelve chapters</div>
+      </div>
+      <div class="fbody">
+        <h3>Parallel Love</h3>
+        <div class="byline">By Kaiii</div>
+        <p>A pastry chef with no memory of his past. A writer who has loved him for ten years. A notebook of recipes written for someone he can't remember. When fate brings them back together, the question isn't whether love can survive forgetting — it's whether it can survive remembering too late.</p>
+        <button class="read-btn" onclick="location.hash='#toc'">Begin Reading</button>
+      </div>
+    </div>
+  </div>
+
+  <footer class="site-footer">KAIII — A Love Letter in Every Chapter</footer>
+</section>
+
+<section id="view-toc" class="section hidden">
+  <h2 style="color:var(--cream); text-align:center;">Parallel Love</h2>
+  <p style="text-align:center; color:var(--champagne); font-family:'Cormorant Garamond',serif; font-style:italic;">by Kaiii</p>
+  <div class="toc-grid" id="tocGrid"></div>
+</section>
+
+<section id="view-reader" class="hidden">
+  <div class="reader">
+    <div class="chapnum" id="chapNum"></div>
+    <h2 class="chaptitle" id="chapTitle"></h2>
+    <div class="chapter-content" id="chapBody"></div>
+    <div class="chapnav">
+      <button id="prevBtn"><span class="lbl">← Previous</span><span id="prevLbl"></span></button>
+      <button id="nextBtn"><span class="lbl">Next →</span><span id="nextLbl"></span></button>
+    </div>
+    <button class="back-toc" onclick="location.hash='#toc'">Return to Table of Contents</button>
+  </div>
+</section>
+
+</main>
+
+
+<script src="/js/app.js"></script>
+<script src="/js/bloom-bg.js"></script>
+</body>
+</html>
