@@ -17,7 +17,6 @@
 <a class="back" href="/">&larr; Back to KAIII</a>
 <canvas id="gl"></canvas>
 <script>
-
 const TAU = Math.PI * 2;
 const cv = document.getElementById('gl');
 const gl = cv.getContext('webgl', { antialias: true, alpha: false, preserveDrawingBuffer: true });
@@ -157,7 +156,7 @@ function addStamens(fr, L) {
     const len = L * (pist ? 0.78 : rnd(0.55, 0.68)), spread = pist ? 0.12 : rnd(0.28, 0.42);
     const ca = Math.cos(a), sa = Math.sin(a);
     const at = t => { const r = spread * len * t * t, z = len * t * (1 - 0.15 * t); return [ca * r, sa * r, z]; };
-    for (let k = 0; k < 520; k++) {
+    for (let k = 0; k < 220; k++) {
       const t = rand(), p = at(t), j = 0.007 * L;
       const c = pist ? [0.72, 0.8, 0.42] : mix3([0.80, 0.86, 0.36], [0.97, 0.80, 0.2], t);
       const sh = rnd(0.7, 1.15);
@@ -165,7 +164,7 @@ function addStamens(fr, L) {
     }
     const tip = at(1), t0 = at(0.96), ax = norm([tip[0] - t0[0], tip[1] - t0[1], tip[2] - t0[2]]);
     const side = norm(cross(ax, [ca, sa, 0.3]));
-    for (let k = 0; k < (pist ? 160 : 420); k++) {
+    for (let k = 0; k < (pist ? 70 : 180); k++) {
       const s = rnd(-1, 1), th = rnd(0, TAU), rr = (pist ? 0.022 : 0.02) * L * Math.sqrt(1 - s * s);
       const along = pist ? ax : side, o2 = cross(along, pist ? side : ax), hl = (pist ? 0.02 : 0.075) * L;
       const p = [0, 1, 2].map(q => tip[q] + along[q] * s * hl + (o2[q] * Math.cos(th) + (pist ? side[q] : ax[q]) * Math.sin(th)) * rr);
@@ -177,22 +176,22 @@ function addStamens(fr, L) {
 
 function addLily(center, axis, L, opts = {}) {
   const fr = frame(center, axis), base = rnd(0, TAU), droop = !!opts.wilt;
-  const n = opts.n || 15000;
+  const n = opts.n || 6000;
   for (let k = 0; k < 2; k++) for (let i = 0; i < 3; i++) {
     const az = base + i * TAU / 3 + (k ? TAU / 6 : 0) + rnd(-.12, .12);
-    addPetal(fr, petalOpts(L, az, k === 1, droop), droop ? 'wilt' : 'lily', k ? n : n * 0.8 | 0, droop ? 400 : 700);
+    addPetal(fr, petalOpts(L, az, k === 1, droop), droop ? 'wilt' : 'lily', k ? n : n * 0.8 | 0, droop ? 170 : 300);
   }
   if (!droop) addStamens(fr, L);
 }
 
 function addLeaf(origin, axis, az, L) {
   const fr = frame(origin, axis);
-  addPetal(fr, { L, W: L * 0.13, az, phi0: rnd(0.9, 1.3), a1: rnd(0.2, 0.6), a2: rnd(0, 0.5), tw: rnd(-.5, .5), bend: rnd(-.1, .1), k: 0.5, ruf: 0.05, fr: 9, ph: rnd(0, TAU) }, 'leaf', 6500, 160);
+  addPetal(fr, { L, W: L * 0.13, az, phi0: rnd(0.9, 1.3), a1: rnd(0.2, 0.6), a2: rnd(0, 0.5), tw: rnd(-.5, .5), bend: rnd(-.1, .1), k: 0.5, ruf: 0.05, fr: 9, ph: rnd(0, TAU) }, 'leaf', 2600, 70);
 }
 
 function addBud(center, axis, L) {
   const fr = frame(center, axis);
-  for (let i = 0; i < 9000; i++) {
+  for (let i = 0; i < 3600; i++) {
     const s = rand(), th = rnd(0, TAU), rib = Math.cos(3 * th);
     const rad = 0.17 * L * Math.pow(Math.sin(Math.PI * Math.pow(s, 0.72)), 0.8) * (1 + 0.1 * rib);
     const p = fr.pt([rad * Math.cos(th), rad * Math.sin(th), s * L]);
@@ -210,7 +209,7 @@ function addBud(center, axis, L) {
 }
 
 function addStem(a, ctrl, b, rad) {
-  for (let i = 0; i < 4200; i++) {
+  for (let i = 0; i < 1700; i++) {
     const t = rand(), m = 1 - t, th = rnd(0, TAU);
     const c = [0, 1, 2].map(q => m * m * a[q] + 2 * m * t * ctrl[q] + t * t * b[q]);
     const n = [Math.cos(th), 0, Math.sin(th)];
@@ -240,13 +239,13 @@ function buildScene() {
   addLeaf([0.1, -1.4, -0.3], [-0.5, 0.6, 0.4], 3.3, 0.8);
   addLeaf([0.55, 0.9, -0.4], [0.6, 0.6, 0.2], 0.4, 0.7);
   addBud(bud.c, bud.a, bud.L);
-  addLily(wilt.c, wilt.a, wilt.L, { wilt: true, n: 9000 });
+  addLily(wilt.c, wilt.a, wilt.L, { wilt: true, n: 3500 });
   for (const f of F) addLily(f.c, f.a, f.L);
 
   const bins = new Map(), bh = 0.022;
   surfSamples.forEach((p, i) => { const k = Math.floor(p[1] / bh); if (!bins.has(k)) bins.set(k, []); bins.get(k).push(i); });
   let made = 0, guard = 0;
-  while (made < 6000 && guard++ < 200000) {
+  while (made < 2500 && guard++ < 80000) {
     const a = surfSamples[rand() * surfSamples.length | 0];
     const row = bins.get(Math.floor(a[1] / bh) + (rand() * 3 | 0) - 1); if (!row) continue;
     const b = surfSamples[row[rand() * row.length | 0]], dx = Math.abs(a[0] - b[0]);
@@ -258,6 +257,7 @@ function buildScene() {
     made++;
   }
 }
+function init() {
 buildScene();
 
 const VS = `
@@ -305,7 +305,7 @@ function bind(o) {
 
 let W, H, DPR;
 function resize() {
-  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  DPR = Math.min(window.devicePixelRatio || 1, 1.5);
   W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR;
   gl.viewport(0, 0, cv.width, cv.height);
 }
@@ -332,18 +332,33 @@ function frameLoop(now) {
   gl.uniform1f(U.uPs, Math.max(1.6, Math.min(cv.height, cv.width * 1.2) / 900 * 2.5));
   gl.uniform1f(U.uHair, 1.0 + 0.45 * Math.sin(t * 0.55));
 
-  gl.disable(gl.BLEND); gl.depthMask(true);
-  gl.uniform1f(U.uAlpha, 1); gl.uniform1f(U.uBias, 0);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(true);
+  gl.uniform1f(U.uAlpha, 0.82); gl.uniform1f(U.uBias, 0);
   bind(B.pts); gl.drawArrays(gl.POINTS, 0, B.pts.n);
 
-  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
-  gl.uniform1f(U.uAlpha, 0.2);
+  gl.depthMask(false);
+  gl.uniform1f(U.uAlpha, 0.15);
   bind(B.conn); gl.drawArrays(gl.LINES, 0, B.conn.n);
-  gl.uniform1f(U.uAlpha, 0.7); gl.uniform1f(U.uBias, 0.004);
+  gl.uniform1f(U.uAlpha, 0.55); gl.uniform1f(U.uBias, 0.004);
   bind(B.hair); gl.drawArrays(gl.LINES, 0, B.hair.n);
-  requestAnimationFrame(frameLoop);
+  if (!document.hidden) requestAnimationFrame(frameLoop);
+  else pendingResume = true;
 }
+let pendingResume = false;
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && pendingResume) { pendingResume = false; last = performance.now(); requestAnimationFrame(frameLoop); }
+});
 requestAnimationFrame(frameLoop);
+} // end init()
+
+// Build the particle scene and start rendering only after the browser has
+// had a chance to paint the rest of the page, so the heavy point-cloud
+// generation never delays first contentful paint.
+if ('requestIdleCallback' in window) {
+  requestIdleCallback(init, { timeout: 800 });
+} else {
+  requestAnimationFrame(() => requestAnimationFrame(init));
+}
 </script>
 </body>
 </html>
