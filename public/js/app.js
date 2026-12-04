@@ -64,20 +64,38 @@ window.addEventListener('scroll', updateProgress, { passive: true });
 function route() {
   const hash = location.hash.replace('#', '') || 'home';
   Object.values(views).forEach(v => v.classList.add('hidden'));
+  let active = views.home;
   if (hash === 'home') {
-    views.home.classList.remove('hidden');
+    active = views.home;
   } else if (hash === 'toc') {
-    views.toc.classList.remove('hidden');
+    active = views.toc;
     window.scrollTo(0, 0);
   } else if (hash.startsWith('ch-')) {
     const n = parseInt(hash.split('-')[1], 10);
-    views.reader.classList.remove('hidden');
+    active = views.reader;
     if (CHAPTERS.length) showChapter(n);
-  } else {
-    views.home.classList.remove('hidden');
   }
+  active.classList.remove('hidden');
+  active.classList.add('view-entering');
+  requestAnimationFrame(() => requestAnimationFrame(() => active.classList.remove('view-entering')));
+  initReveal();
 }
 window.addEventListener('hashchange', route);
+
+// Gently fades in the homepage's About and Featured panels as they scroll into view.
+let revealObserver;
+function initReveal() {
+  if (!('IntersectionObserver' in window)) {
+    document.querySelectorAll('.reveal').forEach(el => el.classList.add('in-view'));
+    return;
+  }
+  if (!revealObserver) {
+    revealObserver = new IntersectionObserver((entries) => {
+      entries.forEach(entry => { if (entry.isIntersecting) entry.target.classList.add('in-view'); });
+    }, { threshold: 0.15 });
+  }
+  document.querySelectorAll('.reveal:not(.in-view)').forEach(el => revealObserver.observe(el));
+}
 
 const themeBtn = document.getElementById('themeBtn');
 themeBtn.addEventListener('click', () => {
