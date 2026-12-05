@@ -4,10 +4,13 @@
 function initBloom() {
 const TAU = Math.PI * 2;
 const FULL = !!window.BLOOM_FULL;
+const HERO = window.BLOOM_MODE === 'hero';   // homepage hero: drag sideways to turn, page still scrolls
+const BG = window.BLOOM_BG || [0.031, 0.098, 0.110];
 const LOW = (navigator.hardwareConcurrency || 8) <= 4 || Math.min(innerWidth, innerHeight) < 500;
 const Q = LOW ? 0.75 : (FULL ? 1.35 : 1);   // point-density multiplier (HD)
 const cv = document.getElementById('gl');
 const gl = cv.getContext('webgl', { antialias: true, alpha: false, preserveDrawingBuffer: true });
+if (!gl) { cv.style.display = 'none'; return; }   // no WebGL: the page still works without the 3D scene
 
 let _s = 20261110;
 function seedRng(v = 20261110) { _s = v >>> 0; }
@@ -317,7 +320,7 @@ function addDaisies() {
 function addSparks(count) {
   for (let i = 0; i < count; i++) {
     const p = [rnd(-2.6, 2.6), rnd(-2.5, 2.5), rnd(-0.9, 1.1)], g = rnd(0.7, 1.0);
-    put(SPARK, p, [g, g * 0.88, g * 0.62], [0, 0, 0], rand(), 0);
+    put(SPARK, p, [g, g * 0.84, g * 0.72], [0, 0, 0], rand(), 0);
   }
 }
 
@@ -364,7 +367,7 @@ function buildScene() {
 
 const VS = `
 attribute vec3 aPos, aCol, aVec; attribute vec2 aSF;
-uniform mat3 uR; uniform vec3 uC; uniform float uT, uF, uAsp, uPs, uAlpha, uBias, uHair, uSpark, uBloom, uDir, uCamW;
+uniform mat3 uR; uniform vec3 uC; uniform vec3 uShift; uniform float uT, uF, uAsp, uPs, uAlpha, uBias, uHair, uSpark, uBloom, uDir, uCamW;
 varying vec4 vC;
 vec3 flow(vec3 p, float t){
   return vec3(
@@ -399,7 +402,7 @@ void main(){
   p += tip * hv * unfurl;
   vec3 q = uR * (p - uC);
   float w = uCamW - q.z;
-  gl_Position = vec4(q.x*uF/uAsp, q.y*uF, (-q.z*0.15 - uBias)*w, w);
+  gl_Position = vec4(q.x*uF/uAsp + uShift.x*w, q.y*uF*uShift.z + uShift.y*w, (-q.z*0.15 - uBias)*w, w);
   gl_PointSize = uPs * (0.35 + 0.65 * unfurl) * uCamW / w;
   float tw = uSpark > 0.5 ? 0.15 + 0.85 * pow(0.5 + 0.5 * sin(uT * 1.7 + s * 60.0), 2.0) : 0.9 + 0.1 * sin(uT * 1.3 + s * 80.0);
   vC = vec4(aCol * (0.45 + 0.55 * fade), uAlpha * tw * fade * (1.0 - 0.45*tip));
@@ -418,7 +421,7 @@ const prog = gl.createProgram();
 gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
 gl.linkProgram(prog); gl.useProgram(prog);
 const loc = {}; for (const n of ['aPos', 'aCol', 'aVec', 'aSF']) loc[n] = gl.getAttribLocation(prog, n);
-const U = {}; for (const n of ['uR', 'uC', 'uRound', 'uT', 'uF', 'uAsp', 'uPs', 'uAlpha', 'uBias', 'uHair', 'uSpark', 'uBloom', 'uDir', 'uCamW']) U[n] = gl.getUniformLocation(prog, n);
+const U = {}; for (const n of ['uR', 'uC', 'uShift', 'uRound', 'uT', 'uF', 'uAsp', 'uPs', 'uAlpha', 'uBias', 'uHair', 'uSpark', 'uBloom', 'uDir', 'uCamW']) U[n] = gl.getUniformLocation(prog, n);
 
 function up(o, arr) { gl.bindBuffer(gl.ARRAY_BUFFER, o.b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW); o.n = arr.length / 11; }
 const B = { pts: { b: gl.createBuffer(), n: 0 }, hair: { b: gl.createBuffer(), n: 0 }, fil: { b: gl.createBuffer(), n: 0 }, conn: { b: gl.createBuffer(), n: 0 }, spark: { b: gl.createBuffer(), n: 0 } };
@@ -455,7 +458,7 @@ function applySceneGeometry(key) {
 applySceneGeometry('main');
 
 // bloom transition: closing -> swap geometry -> opening -> idle (FULL page unfurls on load)
-const bloom = { phase: FULL ? 'opening' : 'idle', progress: FULL ? 0 : 1, pending: null, dir: 1 };
+const bloom = { phase: (FULL || HERO) ? 'opening' : 'idle', progress: (FULL || HERO) ? 0 : 1, pending: null, dir: 1 };
 function selectScene(key) {
   if (!SCENES[key] || (key === curKey && !bloom.pending)) return;
   bloom.dir = SCENE_KEYS.indexOf(key) >= SCENE_KEYS.indexOf(curKey) ? 1 : -1;
@@ -472,10 +475,13 @@ function bind(o) {
 let W, H, DPR;
 function resize() {
   DPR = Math.min(window.devicePixelRatio || 1, FULL ? 3 : 2);
-  W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR;
+  W = cv.clientWidth || innerWidth; H = cv.clientHeight || innerHeight; cv.width = Math.max(2, W * DPR | 0); cv.height = Math.max(2, H * DPR | 0);
   gl.viewport(0, 0, cv.width, cv.height);
 }
 addEventListener('resize', resize); resize();
+if ('ResizeObserver' in window) new ResizeObserver(() => { if (cv.clientWidth) resize(); }).observe(cv);
+let onscreen = true;   // pause drawing while the canvas is scrolled away or hidden
+if ('IntersectionObserver' in window) new IntersectionObserver(es => { onscreen = es[0].isIntersecting; if (onscreen && pendingResume) { pendingResume = false; last = performance.now(); requestAnimationFrame(frameLoop); } }).observe(cv);
 
 const mouse = { x: 0, y: 0, tx: 0, ty: 0 };
 addEventListener('pointermove', e => { mouse.tx = e.clientX / W * 2 - 1; mouse.ty = e.clientY / H * 2 - 1; });
@@ -485,11 +491,11 @@ let paused = false, t = 0, last = performance.now();
 // full 360° sideways AND over the top / underneath, with momentum and zoom.
 const view = { yaw: 0, pitch: 0, vy: 0, vp: 0, zoom: 1, tz: 1, drag: false, idle: 0, spin: true, reset: false };
 const clampZ = z => Math.max(0.55, Math.min(2.4, z));
-if (FULL) {
+if (FULL || HERO) {
   const ptrs = new Map();
   const pinchDist = () => { const a = [...ptrs.values()]; return Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) || 1; };
   let pinch0 = 1;
-  cv.style.cursor = 'grab'; cv.style.touchAction = 'none';
+  cv.style.cursor = 'grab'; cv.style.touchAction = FULL ? 'none' : 'pan-y';
   cv.addEventListener('pointerdown', e => {
     cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     view.drag = true; view.idle = 0; view.vy = view.vp = 0; view.reset = false;
@@ -499,15 +505,15 @@ if (FULL) {
   cv.addEventListener('pointermove', e => {
     const p = ptrs.get(e.pointerId); if (!p) return;
     const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
-    if (ptrs.size === 1) { const k = 0.0065; view.yaw += dx * k; view.pitch += dy * k; view.vy = dx * k; view.vp = dy * k; }
+    if (ptrs.size === 1) { const k = 0.0065; view.yaw += dx * k; view.vy = dx * k; if (FULL) { view.pitch += dy * k; view.vp = dy * k; } }
     else if (ptrs.size === 2) { const d = pinchDist(); view.tz = clampZ(view.tz * d / pinch0); pinch0 = d; }
   });
   const end = e => { ptrs.delete(e.pointerId); if (!ptrs.size) { view.drag = false; view.idle = 0; cv.style.cursor = 'grab'; } };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
-  cv.addEventListener('wheel', e => { e.preventDefault(); view.tz = clampZ(view.tz * Math.exp(-e.deltaY * 0.0012)); view.idle = 0; document.dispatchEvent(new Event('bloom:interact')); }, { passive: false });
+  if (FULL) cv.addEventListener('wheel', e => { e.preventDefault(); view.tz = clampZ(view.tz * Math.exp(-e.deltaY * 0.0012)); view.idle = 0; document.dispatchEvent(new Event('bloom:interact')); }, { passive: false });
   const resetView = () => { view.yaw -= Math.round(view.yaw / TAU) * TAU; view.pitch -= Math.round(view.pitch / TAU) * TAU; view.vy = view.vp = 0; view.tz = 1; view.reset = true; };
-  cv.addEventListener('dblclick', resetView);
-  addEventListener('keydown', e => {
+  if (FULL) cv.addEventListener('dblclick', resetView);
+  if (FULL) addEventListener('keydown', e => {
     const k = 0.035;
     if (e.key === 'ArrowLeft') { view.vy -= k; view.idle = 0; } else if (e.key === 'ArrowRight') { view.vy += k; view.idle = 0; }
     else if (e.key === 'ArrowUp') { view.vp -= k; view.idle = 0; } else if (e.key === 'ArrowDown') { view.vp += k; view.idle = 0; }
@@ -518,7 +524,7 @@ if (FULL) {
     else if (e.key === 'PageDown' || e.key === ']') selectScene(SCENE_KEYS[(SCENE_KEYS.indexOf(bloom.pending || curKey) + 1) % SCENE_KEYS.length]);
     else if (e.key === 'PageUp' || e.key === '[') selectScene(SCENE_KEYS[(SCENE_KEYS.indexOf(bloom.pending || curKey) + SCENE_KEYS.length - 1) % SCENE_KEYS.length]);
   });
-  window.bloomView = { select: selectScene, keys: SCENE_KEYS, scenes: SCENES, get current() { return curKey; }, reset: resetView, toggleSpin() { view.spin = !view.spin; return view.spin; }, get spin() { return view.spin; } };
+  if (FULL) window.bloomView = { select: selectScene, keys: SCENE_KEYS, scenes: SCENES, get current() { return curKey; }, reset: resetView, toggleSpin() { view.spin = !view.spin; return view.spin; }, get spin() { return view.spin; } };
 }
 addEventListener('keydown', e => { if (e.key === ' ') { paused = !paused; e.preventDefault(); } });
 
@@ -534,7 +540,7 @@ function frameLoop(now) {
   }
   const meta = SCENES[curKey];
   let ay, ax;
-  if (FULL) {
+  if (FULL || HERO) {
     if (!view.drag) {
       view.yaw += view.vy; view.pitch += view.vp; view.vy *= 0.94; view.vp *= 0.94;
       view.idle += dt;
@@ -542,11 +548,12 @@ function frameLoop(now) {
         view.yaw += (0 - view.yaw) * 0.08; view.pitch += (0 - view.pitch) * 0.08;
         if (Math.abs(view.yaw) + Math.abs(view.pitch) < 0.003) { view.yaw = view.pitch = 0; view.reset = false; }
       } else if (view.spin && view.idle > 2.5 && Math.abs(view.vy) < 0.001) {
-        view.yaw += dt * 0.22 * Math.min(1, (view.idle - 2.5) / 2);
+        view.yaw += dt * (HERO ? 0.12 : 0.22) * Math.min(1, (view.idle - 2.5) / 2);
       }
     }
     view.zoom += (view.tz - view.zoom) * 0.12;
-    ay = view.yaw; ax = view.pitch;
+    if (HERO) { mouse.x += (mouse.tx - mouse.x) * 0.05; mouse.y += (mouse.ty - mouse.y) * 0.05; ay = view.yaw + mouse.x * 0.14; ax = Math.sin(t * 0.17 + 1) * 0.04 + mouse.y * 0.12; }
+    else { ay = view.yaw; ax = view.pitch; }
   } else {
     mouse.x += (mouse.tx - mouse.x) * 0.05; mouse.y += (mouse.ty - mouse.y) * 0.05;
     ay = Math.sin(t * 0.23) * 0.10 + mouse.x * 0.28; ax = Math.sin(t * 0.17 + 1) * 0.04 + mouse.y * 0.16;
@@ -555,13 +562,17 @@ function frameLoop(now) {
   const R = [cy, sx * sy, -cx * sy, 0, cx, sx, sy, -sx * cy, cx * cy];
   const asp = cv.width / cv.height;
   gl.depthMask(true);
-  gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.clearColor(BG[0], BG[1], BG[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
   gl.uniformMatrix3fv(U.uR, false, R);
   gl.uniform3f(U.uC, 0, -meta.camY, 0);
   gl.uniform1f(U.uCamW, meta.camW); gl.uniform1f(U.uBloom, bloom.progress); gl.uniform1f(U.uDir, bloom.dir);
   gl.uniform1f(U.uT, t); gl.uniform1f(U.uAsp, asp);
-  gl.uniform1f(U.uF, Math.min(meta.camW / meta.spanY, meta.camW * asp / meta.spanX) * (FULL ? view.zoom : 1));
+  // hero: bouquet sits right of the headline on wide screens, above it on tall ones
+  let shx = 0, shy = 0, sc = 1;
+  if (HERO) { if (asp > 1.15) { shx = 0.36 * Math.min(1, asp / 1.6); sc = 0.9; } else { shy = 0.5; sc = 0.7; } }
+  gl.uniform3f(U.uShift, shx, shy, 1);
+  gl.uniform1f(U.uF, Math.min(meta.camW / meta.spanY, meta.camW * asp / meta.spanX) * sc * (FULL ? view.zoom : 1));
   gl.uniform1f(U.uPs, Math.max(1.6, Math.min(cv.height, cv.width * 1.2) / 900 * (FULL ? 2.3 : 2.5)));
   gl.uniform1f(U.uHair, 1.0 + 0.45 * Math.sin(t * 0.55));
 
@@ -582,7 +593,7 @@ function frameLoop(now) {
   gl.uniform1f(U.uPs, Math.max(2.4, Math.min(cv.height, cv.width * 1.2) / 900 * 4.2));
   bind(B.spark); gl.drawArrays(gl.POINTS, 0, B.spark.n);
   gl.uniform1f(U.uSpark, 0.0);
-  if (!document.hidden) requestAnimationFrame(frameLoop); else pendingResume = true;
+  if (!document.hidden && onscreen) requestAnimationFrame(frameLoop); else pendingResume = true;
 }
 let pendingResume = false;
 document.addEventListener('visibilitychange', () => {
